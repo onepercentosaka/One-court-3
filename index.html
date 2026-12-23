@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101010">
+<title>ONE COURT</title>
+<style>
+:root{--bg:#101010;--panel:#1c1c1c;--line:#333;--white:#f5f5f5;--muted:#999;--accent:#d7ff45}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--white);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,input,select,textarea{font:inherit}
+button{border:1px solid var(--line);background:#292929;color:white;padding:10px 13px;border-radius:8px;cursor:pointer}
+button.active,.primary{background:var(--accent);color:#111;border-color:var(--accent);font-weight:700}
+button.danger{color:#ff7777}
+input,select,textarea{width:100%;background:#111;color:white;border:1px solid #444;border-radius:7px;padding:10px}
+textarea{min-height:75px;resize:vertical}
+header{height:58px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 16px;position:sticky;top:0;background:#101010;z-index:5}
+.logo{font-weight:900;letter-spacing:2px}.logo span{color:var(--accent)}
+main{max-width:1100px;margin:auto;padding:16px}
+nav{display:flex;gap:8px;overflow-x:auto;margin-bottom:18px}
+nav button{white-space:nowrap}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:15px;margin-bottom:14px}
+h2{font-size:18px;margin:0 0 14px}
+h3{font-size:15px;margin:0 0 10px}
+.muted{color:var(--muted);font-size:12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row>*{flex:1}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.field{margin-bottom:11px}
+.field label{display:block;font-size:12px;color:#aaa;margin-bottom:5px}
+.video-wrap{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:9px;overflow:hidden}
+.video-wrap video{width:100%;height:100%;object-fit:contain;display:block}
+.video-wrap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.controls{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+.controls button{padding:8px 11px}
+.timeline{width:100%;margin:12px 0}
+.tool-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.tool-grid button{font-size:12px;padding:9px 4px}
+.clip-card{border:1px solid #393939;border-radius:9px;padding:12px;margin:9px 0}
+.clip-card .row{justify-content:space-between}
+.tag{font-size:11px;border-radius:5px;padding:4px 7px;background:#333;color:#ddd}
+.tag.good{background:#244a2c;color:#aaffb1}
+.tag.bad{background:#512626;color:#ffaaaa}
+.tag.review{background:#51451d;color:#ffe18b}
+.hidden{display:none!important}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#eee;color:#111;padding:10px 16px;border-radius:8px;z-index:20;display:none}
+@media(max-width:600px){main{padding:10px}.grid{grid-template-columns:1fr}.tool-grid{grid-template-columns:repeat(3,minmax(0,1fr))}header{padding:0 12px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">ONE <span>COURT</span></div>
+  <div class="muted">BASKETBALL VIDEO ANALYSIS</div>
+</header>
+
+<main>
+<nav>
+  <button class="active" data-tab="library">GAME LIBRARY</button>
+  <button data-tab="analysis">GAME ANALYSIS</button>
+  <button data-tab="database">PLAY DATABASE</button>
+</nav>
+
+<section id="library">
+  <div class="panel">
+    <h2>NEW GAME</h2>
+    <div class="field"><label>試合・練習名</label><input id="gameName" placeholder="例：vs ○○ / 練習試合"></div>
+    <div class="field"><label>動画を選択（写真アプリ）</label><input id="videoFile" type="file" accept="video/*"></div>
+    <button class="primary" id="addGame">＋ 試合を追加</button>
+    <p class="muted">動画はこのブラウザ内に保存されます。元動画は写真アプリにも残しておいてください。</p>
+  </div>
+  <div class="panel">
+    <h2>GAME LIBRARY</h2>
+    <div id="gameList"></div>
+  </div>
+</section>
+
+<section id="analysis" class="hidden">
+  <div class="panel">
+    <div class="row">
+      <div><h2 id="analysisTitle">GAME ANALYSIS</h2><div class="muted" id="analysisSub">試合を選択してください</div></div>
+      <button id="backLibrary">試合一覧へ</button>
+    </div>
+    <div id="analysisEmpty" class="muted">GAME LIBRARYから試合を開いてください。</div>
+    <div id="analysisContent" class="hidden">
+      <div class="video-wrap">
+        <video id="gameVideo" playsinline controls></video>
+      </div>
+      <input class="timeline" id="gameSeek" type="range" min="0" max="100" step="0.01" value="0">
+      <div class="controls">
+        <button id="gamePlay">▶ / ❚❚</button>
+        <button data-speed="0.25">0.25x</button>
+        <button data-speed="0.5">0.5x</button>
+        <button data-speed="1">1x</button>
+        <button id="markStart">開始時間を設定</button>
+        <button id="markEnd">終了時間を設定</button>
+      </div>
+      <div class="grid" style="margin-top:12px">
+        <div class="field"><label>開始時間（秒）</label><input id="clipStart" type="number" min="0" step="0.1"></div>
+        <div class="field"><label>終了時間（秒）</label><input id="clipEnd" type="number" min="0" step="0.1"></div>
+      </div>
+      <div class="field"><label>プレーの評価</label>
+        <select id="clipRating"><option value="GOOD">GOOD</option><option value="BAD">BAD</option><option value="REVIEW">REVIEW</option></select>
+      </div>
+      <div class="field"><label>カテゴリー</label>
+        <select id="clipCategory">
+          <option>OFFENSE</option><option>DEFENSE</option><option>TRANSITION</option>
+          <option>REBOUND</option><option>TURNOVER</option><option>INDIVIDUAL</option><option>OTHER</option>
+        </select>
+      </div>
+      <div class="grid">
+        <div class="field"><label>選手名・背番号</label><input id="clipPlayer" placeholder="例：#7"></div>
+        <div class="field"><label>プレー名</label><input id="clipName" placeholder="例：PnRの守り"></div>
+      </div>
+      <div class="field"><label>メモ・改善点</label><textarea id="clipNote" placeholder="良かった点、改善点、次のプレーで意識すること"></textarea></div>
+      <button class="primary" id="saveClip">＋ このプレーを保存</button>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>この試合のプレー</h2>
+    <div id="gameClips"></div>
+  </div>
+</section>
+
+<section id="database" class="hidden">
+  <div class="panel">
+    <h2>PLAY DATABASE</h2>
+    <div class="grid">
+      <div class="field"><label>キーワード・選手名</label><input id="searchText" placeholder="検索"></div>
+      <div class="field"><label>評価</label><select id="searchRating"><option value="">すべて</option><option>GOOD</option><option>BAD</option><option>REVIEW</option></select></div>
+      <div class="field"><label>カテゴリー</label><select id="searchCategory"><option value="">すべて</option><option>OFFENSE</option><option>DEFENSE</option><option>TRANSITION</option><option>REBOUND</option><option>TURNOVER</option><option>INDIVIDUAL</option><option>OTHER</option></select></div>
+    </div>
+    <button id="searchButton" class="primary">検索</button>
+    <button id="clearSearch">リセット</button>
+    <div id="databaseList" style="margin-top:12px"></div>
+  </div>
+</section>
+</main>
+
+<div id="editor" class="hidden" style="position:fixed;inset:0;background:#101010;z-index:10;overflow:auto">
+  <header>
+    <div class="logo">ONE <span>COURT</span> / PLAY EDITOR</div>
+    <button id="closeEditor">閉じる ✕</button>
+  </header>
+  <main>
+    <div class="panel">
+      <h2 id="editorTitle">PLAY EDITOR</h2>
+      <div class="video-wrap" id="editorStage">
+        <video id="clipVideo" playsinline></video>
+        <canvas id="drawCanvas"></canvas>
+      </div>
+      <input class="timeline" id="clipSeek" type="range" min="0" max="100" step="0.01" value="0">
+      <div class="controls">
+        <button id="clipPlay">▶ / ❚❚</button>
+        <button data-edit-speed="0.25">0.25x</button>
+        <button data-edit-speed="0.5">0.5x</button>
+        <button data-edit-speed="1">1x</button>
+        <button id="clearDraw">描画を全消去</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>DRAWING TOOLS</h3>
+      <div class="tool-grid" id="toolGrid">
+        <button class="active" data-tool="select">選択・移動</button>
+        <button data-tool="pass">パス</button>
+        <button data-tool="drive">ドライブ</button>
+        <button data-tool="cut">カット</button>
+        <button data-tool="defense">ディフェンス</button>
+        <button data-tool="screen">スクリーン</button>
+        <button data-tool="circle">円</button>
+        <button data-tool="freehand">フリーハンド</button>
+        <button data-tool="text">テキスト</button>
+      </div>
+      <div class="grid" style="margin-top:12px">
+        <div class="field"><label>線・図形の色</label><select id="drawColor"><option value="#d7ff45">イエロー</option><option value="#ff4545">レッド</option><option value="#45aaff">ブルー</option><option value="#ffffff">ホワイト</option></select></div>
+        <div class="field"><label>表示時間（秒）</label><input id="drawDuration" type="number" value="2" min="0.2" max="30" step="0.2"></div>
+      </div>
+      <p class="muted">選択・移動を選んで図形をタップすると、位置を動かせます。描画は動画の時間に合わせて表示されます。</p>
+      <button class="primary" id="saveDraw">描画・プレー情報を保存</button>
+    </div>
+
+    <div class="panel">
+      <h3>PLAY INFORMATION</h3>
+      <div class="field"><label>プレー名</label><input id="editName"></div>
+      <div class="grid">
+        <div class="field"><label>評価</label><select id="editRating"><option>GOOD</option><option>BAD</option><option>REVIEW</option></select></div>
+        <div class="field"><label>カテゴリー</label><select id="editCategory"><option>OFFENSE</option><option>DEFENSE</option><option>TRANSITION</option><option>REBOUND</option><option>TURNOVER</option><option>INDIVIDUAL</option><option>OTHER</option></select></div>
+      </div>
+      <div class="field"><label>選手名・背番号</label><input id="editPlayer"></div>
+      <div class="field"><label>メモ</label><textarea id="editNote"></textarea></div>
+      <button class="primary" id="saveEditInfo">情報を更新</button>
+    </div>
+  </main>
+</div>
+<div id="toast"></div>
+
+<script>
+const DB_NAME="one_court_db_v3";
+let db;
+let currentGameId=null;
+let currentGame=null;
+let currentClipId=null;
+let activeClip=null;
+let objectUrl=null;
+let editorUrl=null;
+let currentTool="select";
+let shapes=[];
+let selectedShape=null;
+let drawing=false;
+let pointerStart=null;
+let currentStroke=null;
+let dragLast=null;
+
+const $=id=>document.getElementById(id);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const toast=msg=>{const t=$("toast");t.textContent=msg;t.style.display="block";setTimeout(()=>t.style.display="none",2300)};
+const fmt=s=>{s=Number(s)||0;return Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0")+"."+String(Math.floor((s%1)*10))};
+const openDB=()=>new Promise((resolve,reject)=>{
+  const req=indexedDB.open(DB_NAME,1);
+  req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains("games"))d.createObjectStore("games",{keyPath:"id"})};
+  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+});
+const store=(mode="readonly")=>db.transaction("games",mode).objectStore("games");
+const getAll=()=>new Promise((resolve,reject)=>{const r=store().getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+const getGame=id=>new Promise((resolve,reject)=>{const r=store().get(id);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+const saveGame=g=>new Promise((resolve,reject)=>{const r=store("readwrite").put(g);r.onsuccess=()=>resolve();r.onerror=()=>reject(r.error)});
+const deleteGame=id=>new Promise((resolve,reject)=>{const r=store("readwrite").delete(id);r.onsuccess=()=>resolve();r.onerror=()=>reject(r.error)});
+
+async function refreshLibrary(){
+  const games=await getAll();
+  $("gameList").innerHTML="";
+  if(!games.length){$("gameList").innerHTML='<p class="muted">まだ試合がありません。</p>';return}
+  games.sort((a,b)=>b.created-a.created).forEach(g=>{
+    const el=document.createElement("div");el.className="clip-card";
+    el.innerHTML=`<div class="row"><div><strong>${escapeHTML(g.name)}</strong><div class="muted">${g.clips.length} plays ・ ${new Date(g.created).toLocaleDateString("ja-JP")}</div></div><button class="primary">開く</button><button class="danger">削除</button></div>`;
+    el.querySelector(".primary").onclick=()=>openGame(g.id);
+    el.querySelector(".danger").onclick=async()=>{if(confirm("この試合と保存したプレーを削除しますか？")){await deleteGame(g.id);refreshLibrary()}};
+    $("gameList").appendChild(el);
+  });
+}
+function escapeHTML(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+
+$("addGame").onclick=async()=>{
+  const file=$("videoFile").files[0],name=$("gameName").value.trim();
+  if(!file||!name){toast("試合名と動画を選択してください");return}
+  try{
+    const g={id:uid(),name,video:file,created:Date.now(),clips:[]};
+    await saveGame(g);$("gameName").value="";$("videoFile").value="";
+    await refreshLibrary();toast("試合を保存しました");
+  }catch(e){toast("保存できません。端末の空き容量を確認してください")}
+};
+
+async function openGame(id){
+  currentGame=await getGame(id);if(!currentGame)return;
+  currentGameId=id;
+  if(objectUrl)URL.revokeObjectURL(objectUrl);
+  objectUrl=URL.createObjectURL(currentGame.video);
+  $("gameVideo").src=objectUrl;
+  $("analysisTitle").textContent=currentGame.name;
+  $("analysisSub").textContent=currentGame.clips.length+" plays";
+  $("analysisEmpty").classList.add("hidden");
+  $("analysisContent").classList.remove("hidden");
+  showTab("analysis");renderGameClips();
+  $("gameVideo").onloadedmetadata=()=>{$("gameSeek").max=$("gameVideo").duration||100;$("clipStart").value=0;$("clipEnd").value=Math.min(10,$("gameVideo").duration||10)};
+}
+function renderGameClips(){
+  $("gameClips").innerHTML="";
+  if(!currentGame?.clips.length){$("gameClips").innerHTML='<p class="muted">まだプレーが保存されていません。</p>';return}
+  currentGame.clips.slice().sort((a,b)=>a.start-b.start).forEach(c=>{
+    const el=document.createElement("div");el.className="clip-card";
+    el.innerHTML=`<div class="row"><div><strong>${escapeHTML(c.name||"Untitled play")}</strong><div class="muted">${fmt(c.start)} - ${fmt(c.end)} ・ ${escapeHTML(c.player||"選手未設定")} ・ ${escapeHTML(c.category)}</div></div><span class="tag ${c.rating.toLowerCase()}">${c.rating}</span></div><div class="row" style="margin-top:9px"><button class="primary">編集する</button><button>動画位置へ</button><button class="danger">削除</button></div>`;
+    el.querySelectorAll("button")[0].onclick=()=>openEditor(c.id);
+    el.querySelectorAll("button")[1].onclick=()=>{const v=$("gameVideo");v.currentTime=c.start;v.play()};
+    el.querySelectorAll("button")[2].onclick=async()=>{if(confirm("このプレーを削除しますか？")){currentGame.clips=currentGame.clips.filter(x=>x.id!==c.id);await saveGame(currentGame);renderGameClips();refreshLibrary()}};
+    $("gameClips").appendChild(el);
+  });
+}
+$("backLibrary").onclick=()=>showTab("library");
+$("gamePlay").onclick=()=>togglePlay($("gameVideo"));
+$("gameVideo").ontimeupdate=()=>{$("gameSeek").value=$("gameVideo").currentTime||0};
+$("gameSeek").oninput=()=>{$("gameVideo").currentTime=Number($("gameSeek").value)};
+document.querySelectorAll("[data-speed]").forEach(b=>b.onclick=()=>{$("gameVideo").playbackRate=Number(b.dataset.speed)});
+$("markStart").onclick=()=>{$("clipStart").value=$("gameVideo").currentTime.toFixed(1)};
+$("markEnd").onclick=()=>{$("clipEnd").value=$("gameVideo").currentTime.toFixed(1)};
+
+$("saveClip").onclick=async()=>{
+  const start=Number($("clipStart").value),end=Number($("clipEnd").value);
+  if(!currentGame){toast("先に試合を開いてください");return}
+  if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||end>$("gameVideo").duration){toast("開始・終了時間を確認してください");return}
+  const c={id:uid(),start,end,rating:$("clipRating").value,category:$("clipCategory").value,player:$("clipPlayer").value.trim(),name:$("clipName").value.trim(),note:$("clipNote").value,shapes:[]};
+  currentGame.clips.push(c);await saveGame(currentGame);renderGameClips();refreshLibrary();toast("プレーを保存しました");
+  $("clipName").value="";$("clipPlayer").value="";$("clipNote").value="";
+};
+
+function togglePlay(v){if(v.paused)v.play();else v.pause()}
+
+function showTab(tab){
+  document.querySelectorAll("main>section").forEach(s=>s.classList.add("hidden"));
+  $(tab).classList.remove("hidden");
+  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));
+}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+
+async function openEditor(clipId){
+  currentClipId=clipId;activeClip=currentGame.clips.find(c=>c.id===clipId);if(!activeClip)return;
+  shapes=JSON.parse(JSON.stringify(activeClip.shapes||[]));
+  $("editor").classList.remove("hidden");
+  $("editorTitle").textContent=activeClip.name||"PLAY EDITOR";
+  $("editName").value=activeClip.name||"";
+  $("editRating").value=activeClip.rating;
+  $("editCategory").value=activeClip.category;
+  $("editPlayer").value=activeClip.player||"";
+  $("editNote").value=activeClip.note||"";
+  if(editorUrl)URL.revokeObjectURL(editorUrl);
+  editorUrl=URL.createObjectURL(currentGame.video);
+  const v=$("clipVideo");v.src=editorUrl;v.currentTime=activeClip.start;
+  v.onloadedmetadata=()=>{v.currentTime=activeClip.start;resizeCanvas();drawAll()};
+  $("clipSeek").min=activeClip.start;$("clipSeek").max=activeClip.end;$("clipSeek").value=activeClip.start;
+  v.ontimeupdate=()=>{
+    if(v.currentTime>=activeClip.end){v.pause();v.currentTime=activeClip.end}
+    if(v.currentTime<activeClip.start)v.currentTime=activeClip.start;
+    $("clipSeek").value=v.currentTime;drawAll();
+  };
+  resizeCanvas();
+}
+$("closeEditor").onclick=async()=>{await saveActiveClip();$("clipVideo").pause();$("editor").classList.add("hidden");renderGameClips();refreshLibrary()};
+$("clipPlay").onclick=()=>togglePlay($("clipVideo"));
+$("clipSeek").oninput=()=>{$("clipVideo").currentTime=Number($("clipSeek").value);drawAll()};
+document.querySelectorAll("[data-edit-speed]").forEach(b=>b.onclick=()=>{$("clipVideo").playbackRate=Number(b.dataset.editSpeed)});
+
+$("toolGrid").querySelectorAll("button").forEach(b=>b.onclick=()=>{
+  currentTool=b.dataset.tool;
+  $("toolGrid").querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===b));
+});
+$("clearDraw").onclick=()=>{if(confirm("すべての描画を削除しますか？")){shapes=[];selectedShape=null;drawAll()}};
+$("saveDraw").onclick=async()=>{await saveActiveClip();toast("描画を保存しました")};
+$("saveEditInfo").onclick=async()=>{
+  activeClip.name=$("editName").value;activeClip.rating=$("editRating").value;
+  activeClip.category=$("editCategory").value;activeClip.player=$("editPlayer").value;
+  activeClip.note=$("editNote").value;await saveActiveClip();$("editorTitle").textContent=activeClip.name||"PLAY EDITOR";toast("情報を更新しました");
+};
+async function saveActiveClip(){
+  if(!activeClip||!currentGame)return;
+  activeClip.shapes=shapes;
+  activeClip.name=$("editName").value;
+  activeClip.rating=$("editRating").value;
+  activeClip.category=$("editCategory").value;
+  activeClip.player=$("editPlayer").value;
+  activeClip.note=$("editNote").value;
+  await saveGame(currentGame);
+}
+
+const canvas=$("drawCanvas"),ctx=canvas.getContext("2d"),stage=$("editorStage");
+function resizeCanvas(){
+  const r=stage.getBoundingClientRect(),d=window.devicePixelRatio||1;
+  canvas.width=Math.round(r.width*d);canvas.height=Math.round(r.height*d);
+  ctx.setTransform(d,0,0,d,0,0);drawAll();
+}
+window.addEventListener("resize",resizeCanvas);
+function contentRect(){
+  const w=stage.clientWidth,h=stage.clientHeight,v=$("clipVideo");
+  const vw=v.videoWidth||16,vh=v.videoHeight||9,scale=Math.min(w/vw,h/vh);
+  const cw=vw*scale,ch=vh*scale;
+  return {x:(w-cw)/2,y:(h-ch)/2,w:cw,h:ch};
+}
+function pointFromEvent(e){
+  const r=canvas.getBoundingClientRect(),p=contentRect();
+  return {x:(e.clientX-r.left-p.x)/p.w,y:(e.clientY-r.top-p.y)/p.h};
+}
+function validPoint(p){return p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1}
+function activeNow(s){const t=$("clipVideo").currentTime;return t>=s.time&&t<=s.time+s.duration}
+function drawAll(){
+  if(!ctx)return;
+  const w=stage.clientWidth,h=stage.clientHeight,p=contentRect();
+  ctx.clearRect(0,0,w,h);
+  shapes.forEach((s,i)=>{
+    if(!activeNow(s))return;
+    ctx.save();ctx.strokeStyle=s.color;ctx.fillStyle=s.color;ctx.lineWidth=3;ctx.lineCap="round";ctx.lineJoin="round";
+    if(i===selectedShape){ctx.shadowColor="#fff";ctx.shadowBlur=5}
+    const x=s.x*p.w+p.x,y=s.y*p.h+p.y;
+    const bx=(s.bx??s.x)*p.w+p.x,by=(s.by??s.y)*p.h+p.y;
+    if(s.type==="circle"){
+      ctx.beginPath();ctx.ellipse((x+bx)/2,(y+by)/2,Math.max(3,Math.abs(bx-x)/2),Math.max(3,Math.abs(by-y)/2),0,0,Math.PI*2);ctx.stroke();
+    }else if(s.type==="freehand"){
+      ctx.beginPath();(s.points||[]).forEach((pt,j)=>{const xx=pt.x*p.w+p.x,yy=pt.y*p.h+p.y;j?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy)});ctx.stroke();
+    }else if(s.type==="text"){
+      ctx.font="bold 18px sans-serif";ctx.fillText(s.text||"TEXT",x,y);
+    }else if(s.type==="screen"){
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(bx,by);ctx.stroke();
+      const dx=bx-x,dy=by-y,len=Math.hypot(dx,dy)||1,px=-dy/len*9,py=dx/len*9;
+      ctx.beginPath();ctx.moveTo(bx+px,by+py);ctx.lineTo(bx-px,by-py);ctx.stroke();
+    }else{
+      ctx.setLineDash(s.type==="pass"?[9,7]:s.type==="defense"?[3,6]:[]);
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(bx,by);ctx.stroke();ctx.setLineDash([]);
+      const a=Math.atan2(by-y,bx-x),len=13;
+      ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(bx-len*Math.cos(a-.5),by-len*Math.sin(a-.5));ctx.moveTo(bx,by);ctx.lineTo(bx-len*Math.cos(a+.5),by-len*Math.sin(a+.5));ctx.stroke();
+    }
+    if(i===selectedShape){ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill()}
+    ctx.restore();
+  });
+}
+function distanceToSegment(p,a,b){
+  const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy;
+  if(!l)return Math.hypot(p.x-a.x,p.y-a.y);
+  const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/l));
+  return Math.hypot(p.x-(a.x+t*dx),p.y-(a.y+t*dy));
+}
+function hitShape(p,s){
+  if(s.type==="freehand")return (s.points||[]).some(pt=>Math.hypot(p.x-pt.x,p.y-pt.y)<.035);
+  return distanceToSegment(p,{x:s.x,y:s.y},{x:s.bx??s.x,y:s.by??s.y})<.045;
+}
+canvas.addEventListener("pointerdown",e=>{
+  if(!activeClip)return;
+  const p=pointFromEvent(e);if(!validPoint(p))return;
+  canvas.setPointerCapture(e.pointerId);
+  if(currentTool==="select"){
+    selectedShape=-1;
+    for(let i=shapes.length-1;i>=0;i--){if(hitShape(p,shapes[i])){selectedShape=i;break}}
+    if(selectedShape>=0){dragLast=p;drawing=true}
+    drawAll();return;
+  }
+  if(currentTool==="text"){
+    const txt=prompt("表示するテキスト");
+    if(txt){shapes.push({type:"text",x:p.x,y:p.y,bx:p.x,by:p.y,text:txt,color:$("drawColor").value,time:$("clipVideo").currentTime,duration:Number($("drawDuration").value)||2});drawAll()}
+    return;
+  }
+  drawing=true;pointerStart=p;
+  const s={type:currentTool,x:p.x,y:p.y,bx:p.x,by:p.y,color:$("drawColor").value,time:$("clipVideo").currentTime,duration:Number($("drawDuration").value)||2};
+  if(currentTool==="freehand")s.points=[p];
+  shapes.push(s);selectedShape=shapes.length-1;currentStroke=s;
+});
+canvas.addEventListener("pointermove",e=>{
+  if(!drawing)return;
+  const p=pointFromEvent(e);if(!validPoint(p))return;
+  if(currentTool==="select"&&selectedShape>=0&&dragLast){
+    const s=shapes[selectedShape],dx=p.x-dragLast.x,dy=p.y-dragLast.y;
+    s.x=Math.max(0,Math.min(1,s.x+dx));s.y=Math.max(0,Math.min(1,s.y+dy));
+    if(s.bx!==undefined)s.bx=Math.max(0,Math.min(1,s.bx+dx));
+    if(s.by!==undefined)s.by=Math.max(0,Math.min(1,s.by+dy));
+    if(s.points)s.points=s.points.map(pt=>({x:Math.max(0,Math.min(1,pt.x+dx)),y:Math.max(0,Math.min(1,pt.y+dy))}));
+    dragLast=p;
+  }else if(currentStroke){
+    if(currentStroke.type==="freehand")currentStroke.points.push(p);
+    else{currentStroke.bx=p.x;currentStroke.by=p.y}
+  }
+  drawAll();
+});
+function endDraw(){drawing=false;currentStroke=null;dragLast=null}
+canvas.addEventListener("pointerup",endDraw);
+canvas.addEventListener("pointercancel",endDraw);
+canvas.addEventListener("contextmenu",e=>{
+  e.preventDefault();
+  if(selectedShape>=0&&confirm("選択した図形を削除しますか？")){shapes.splice(selectedShape,1);selectedShape=null;drawAll()}
+});
+
+async function searchDatabase(){
+  const games=await getAll(),q=$("searchText").value.toLowerCase(),rating=$("searchRating").value,category=$("searchCategory").value;
+  const results=[];
+  games.forEach(g=>(g.clips||[]).forEach(c=>{
+    const hay=[g.name,c.name,c.player,c.note,c.category].join(" ").toLowerCase();
+    if((!q||hay.includes(q))&&(!rating||c.rating===rating)&&(!category||c.category===category))results.push({g,c});
+  }));
+  $("databaseList").innerHTML="";
+  if(!results.length){$("databaseList").innerHTML='<p class="muted">該当するプレーがありません。</p>';return}
+  results.sort((a,b)=>b.g.created-a.g.created);
+  results.forEach(({g,c})=>{
+    const el=document.createElement("div");el.className="clip-card";
+    el.innerHTML=`<div class="row"><div><strong>${escapeHTML(c.name||"Untitled play")}</strong><div class="muted">${escapeHTML(g.name)} ・ ${fmt(c.start)}-${fmt(c.end)} ・ ${escapeHTML(c.player||"選手未設定")}</div></div><span class="tag ${c.rating.toLowerCase()}">${c.rating}</span></div><div class="muted" style="margin:8px 0">${escapeHTML(c.category)} / ${escapeHTML(c.note||"メモなし")}</div><button class="primary">プレーを開く</button>`;
+    el.querySelector("button").onclick=async()=>{await openGame(g.id);openEditor(c.id)};
+    $("databaseList").appendChild(el);
+  });
+}
+$("searchButton").onclick=searchDatabase;
+$("clearSearch").onclick=()=>{$("searchText").value="";$("searchRating").value="";$("searchCategory").value="";searchDatabase()};
+
+(async()=>{
+  try{db=await openDB();await refreshLibrary()}
+  catch(e){alert("データベースを開けませんでした。Safariの設定を確認してください。")}
+})();
+</script>
+</body>
+</html>
